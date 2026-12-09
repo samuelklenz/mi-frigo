@@ -18,7 +18,8 @@ App web para llevar tu frigo en el móvil y compartirlo con tu casa.
 | Base de datos y cuentas | Supabase (tablas `frigo_*`), ver `supabase/schema.sql` |
 | IA | Función de Supabase `frigo-ia` (`supabase/functions/frigo-ia`) |
 
-## Activar la IA
+## Activar la IA (gratis)
 
-La IA funciona cuando existe el secreto `ANTHROPIC_API_KEY` en Supabase
-(Edge Functions → Secrets). Sin él, la app funciona igual en modo manual.
+La IA usa Google Gemini con su plan gratuito. Funciona cuando existe el secreto
+`GEMINI_API_KEY` en Supabase (Edge Functions → Secrets). La clave se crea gratis en
+https://aistudio.google.com/apikey. Sin ella, la app funciona igual en modo manual.
