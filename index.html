@@ -75,10 +75,10 @@ header h1{font-size:32px}header h1 b{color:var(--acc)}
 <!-- ============ ELEGIR FRIGO ============ -->
 <section id="setup" class="wrap gate hide"><div class="card">
   <h2>Elige tu frigo</h2>
-  <p class="mute" style="margin:0">Crea un frigo para tu casa o únete al de otra persona con su código.</p>
+  <p class="mute" style="margin:0">Crea un frigo para compartirlo con tu familia o amigos, o únete al de otra persona con su ID.</p>
   <form id="newForm" style="display:grid;gap:8px"><label>Nombre del frigo<input id="newName" placeholder="Ej: Casa, Piso de estudiantes…" maxlength="60"></label><button class="btn p">➕ Crear frigo</button></form>
   <div class="or">o</div>
-  <form id="joinForm" style="display:grid;gap:8px"><label>Código de invitación<input id="joinCode" placeholder="Ej: K7M2QP" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.1em"></label><button class="btn">🔑 Unirme</button></form>
+  <form id="joinForm" style="display:grid;gap:8px"><label>ID del frigo<input id="joinCode" placeholder="Ej: K7M2QP" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.1em"></label><button class="btn">🔑 Unirme</button></form>
   <div id="sMsg" class="msg err hide"></div>
   <button class="btn" id="sOut" style="box-shadow:none;color:var(--mute)">Cerrar sesión</button>
 </div></section>
@@ -206,10 +206,32 @@ header h1{font-size:32px}header h1 b{color:var(--acc)}
   </div>
 </div></section>
 
+<!-- ============ FRIGOS ============ -->
+<style>
+.fl{display:grid;gap:10px;margin-bottom:16px}
+.fc h3{font-size:20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fc .act{font:700 12px Nunito;background:var(--acc);color:#fff;border-radius:20px;padding:2px 10px}
+.fc.on{box-shadow:0 0 0 3px var(--acc),var(--shadow)}
+.idrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
+.idbox{font:600 24px/1 Fredoka;letter-spacing:.14em;padding:8px 14px;border-radius:12px;background:var(--bg);user-select:all}
+.fforms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:10px}
+.fforms form{display:grid;gap:8px}.fforms label{font-weight:700;font-size:14px;display:grid;gap:4px}
+</style>
+<section class="view" id="v-frigos"><div class="wrap">
+  <h2 class="title">Mis frigos</h2>
+  <p class="mute" style="margin-top:-4px">Cada frigo tiene su propio ID. Pásaselo a tu familia o amigos para que se unan y compartáis el mismo frigo, la lista de la compra y el menú.</p>
+  <div class="fl" id="flist2"></div>
+  <div class="fforms">
+    <div class="card"><form id="fNew"><h3>➕ Crear un frigo</h3><label>Nombre<input id="fNewName" maxlength="60" placeholder="Ej: Casa, Piso, Familia…" required></label><button class="btn p">Crear y ver su ID</button></form></div>
+    <div class="card"><form id="fJoin"><h3>🔑 Unirme a un frigo</h3><label>ID del frigo<input id="fJoinId" maxlength="8" placeholder="Ej: K7M2QP" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.1em" required></label><button class="btn p">Unirme</button></form></div>
+  </div>
+  <div class="row" style="margin-top:16px"><span class="mute" id="fUser"></span><button class="btn" id="fOut">Cerrar sesión</button></div>
+</div></section>
+
 <!-- ============ NAV + MODAL ============ -->
 <style>
-nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -4px 20px rgba(0,0,0,.12);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
-nav button{border:0;background:none;min-height:56px;border-radius:14px;font-weight:700;font-size:13px;cursor:pointer;display:grid;place-items:center;gap:0;color:var(--mute)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -4px 20px rgba(0,0,0,.12);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{border:0;background:none;min-height:56px;border-radius:14px;font-weight:700;font-size:12px;cursor:pointer;display:grid;place-items:center;gap:0;color:var(--mute)}
 nav button span{font-size:24px;line-height:1}
 nav button.on{color:var(--acc);background:var(--bg)}
 .modal{position:fixed;inset:0;background:rgba(10,20,26,.55);display:grid;place-items:end center;z-index:9;padding:10px}
@@ -226,6 +248,7 @@ nav button.on{color:var(--acc);background:var(--bg)}
   <button data-v="recetas"><span>🍳</span>Recetas</button>
   <button data-v="plan"><span>📅</span>Plan</button>
   <button data-v="compra"><span>🛒</span>Compra</button>
+  <button data-v="frigos"><span>🏠</span>Frigos</button>
 </nav>
 <div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
 <div id="toast" class="toast hide"></div>

@@ -49,11 +49,11 @@ let aMode='in';
 $('#aseg').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;aMode=b.dataset.a;$('#aseg').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
   $('#aNameL').classList.toggle('hide',aMode!=='up');$('#aGo').textContent=aMode==='up'?'Crear cuenta':'Entrar';$('#aPass').autocomplete=aMode==='up'?'new-password':'current-password';$('#aMsg').classList.add('hide')});
 function aMsg(t,err){const m=$('#aMsg');m.textContent=t;m.className='msg'+(err?' err':'');}
-const traduce=m=>/Invalid login/i.test(m)?'Email o contraseña incorrectos':/Email not confirmed/i.test(m)?'Tienes que confirmar tu email: revisa tu correo (y la carpeta de spam)':/already registered/i.test(m)?'Ese email ya tiene cuenta: pulsa «Entrar»':/at least 6/i.test(m)?'La contraseña debe tener al menos 6 caracteres':/rate limit/i.test(m)?'Demasiados intentos, espera unos minutos':m;
+const traduce=m=>/Invalid login/i.test(m)?'Email o contraseña incorrectos':/Email not confirmed/i.test(m)?'Tienes que confirmar tu email: revisa tu correo (y la carpeta de spam)':/already registered/i.test(m)?'Ese email ya tiene cuenta: pulsa «Entrar»':/at least 6/i.test(m)?'La contraseña debe tener al menos 6 caracteres':/rate limit|security purposes/i.test(m)?'Demasiados intentos seguidos, espera un minuto y vuelve a probar':m;
 $('#aform').addEventListener('submit',async e=>{e.preventDefault();const b=$('#aGo');b.disabled=true;
   const email=$('#aEmail').value.trim(),password=$('#aPass').value;
   try{if(aMode==='up'){const {data,error}=await sb.auth.signUp({email,password,options:{data:{nombre:$('#aName').value.trim()},emailRedirectTo:location.origin+location.pathname}});
-      if(error)throw error;if(!data.session)aMsg('¡Cuenta creada! Te hemos enviado un email: ábrelo para confirmar y luego entra aquí.')}
+      if(error)throw error;if(!data.session){const r2=await sb.auth.signInWithPassword({email,password});if(r2.error)aMsg('¡Cuenta creada! Te hemos enviado un email: ábrelo para confirmar y luego entra aquí.')}}
     else{const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error}
   }catch(err){aMsg(traduce(err.message||''),true)}finally{b.disabled=false}});
 $('#aForgot').addEventListener('click',async()=>{const email=$('#aEmail').value.trim();if(!email){aMsg('Escribe tu email arriba y vuelve a pulsar aquí.',true);$('#aEmail').focus();return}
@@ -68,33 +68,43 @@ async function afterLogin(){hogares=await loadHogares();if(!hogares.length){hoga
   let saved=null;try{saved=localStorage.getItem('frigoHogar')}catch(e){}
   enterHogar(hogares.find(h=>h.id===saved)||hogares[0])}
 function enterHogar(h){hogar=h;try{localStorage.setItem('frigoHogar',h.id)}catch(e){}
-  $('#hogarBtn').textContent='🏠 '+h.nombre+' ▾';show('app');fitStage();subscribe();load()}
+  $('#hogarBtn').textContent='🏠 '+h.nombre;show('app');fitStage();subscribe();load();renderFrigos()}
 function sMsg(t){const m=$('#sMsg');m.textContent=t;m.classList.toggle('hide',!t)}
 async function crear(nombre){const {data,error}=await sb.rpc('frigo_crear_hogar',{p_nombre:nombre,p_mi_nombre:myName()});if(error)throw error;hogares=await loadHogares();enterHogar(data);invitar(true)}
 async function unirse(code){const {data,error}=await sb.rpc('frigo_unirse',{p_codigo:code,p_mi_nombre:myName()});if(error)throw error;hogares=await loadHogares();enterHogar(data);toast('Te has unido a «'+data.nombre+'»')}
 $('#newForm').addEventListener('submit',async e=>{e.preventDefault();try{await crear($('#newName').value)}catch(err){sMsg(err.message)}});
-$('#joinForm').addEventListener('submit',async e=>{e.preventDefault();const c=$('#joinCode').value.trim();if(!c)return;try{await unirse(c)}catch(err){sMsg(/No existe/.test(err.message)?'No existe ningún frigo con ese código':err.message)}});
+$('#joinForm').addEventListener('submit',async e=>{e.preventDefault();const c=$('#joinCode').value.trim();if(!c)return;try{await unirse(c)}catch(err){sMsg(/No existe/.test(err.message)?'No existe ningún frigo con ese ID':err.message)}});
 $('#sOut').onclick=()=>sb.auth.signOut();
 async function invitar(nuevo){const {data}=await sb.from('frigo_miembros').select('nombre').eq('hogar_id',hogar.id);
-  openModal(`<h3>${nuevo?'¡Frigo creado! ':''}Invita a tu casa</h3><p style="margin:0">Pásale este código a quien quieras que comparta <b>${esc(hogar.nombre)}</b>. Tendrá que crearse una cuenta, pulsar «Unirme» y escribirlo:</p>
+  openModal(`<h3>${nuevo?'¡Frigo creado! ':''}ID de tu frigo</h3><p style="margin:0">Pásale este código a quien quieras que comparta <b>${esc(hogar.nombre)}</b>. Tendrá que crearse una cuenta, ir a «Frigos» y escribir este ID:</p>
   <div class="code">${esc(hogar.codigo)}</div><button class="btn p" id="cpy">📋 Copiar invitación</button>
   <p class="mute" style="margin:0">Ya compartís este frigo: ${esc((data||[]).map(m=>m.nombre||'alguien').join(', '))}</p><button class="btn" id="mOk">Cerrar</button>`);
   $('#mOk').onclick=closeModal;
-  $('#cpy').onclick=async()=>{const t=`¡Únete a mi frigo «${hogar.nombre}» en Mi Frigo! Entra en ${location.origin+location.pathname} , crea tu cuenta y usa el código ${hogar.codigo}`;
-    try{await navigator.clipboard.writeText(t);toast('Invitación copiada, pégala en WhatsApp')}catch(e){toast('Copia el código: '+hogar.codigo)}}}
-$('#hogarBtn').addEventListener('click',()=>{
-  openModal(`<h3>Tus frigos</h3><div class="hl">${hogares.map(h=>`<button class="btn${h.id===hogar.id?' on':''}" data-h="${esc(h.id)}">🏠 ${esc(h.nombre)}</button>`).join('')}</div>
-  <button class="btn p" id="hInv">👥 Invitar a alguien a «${esc(hogar.nombre)}»</button>
-  <div class="g2"><button class="btn" id="hNew">➕ Crear otro</button><button class="btn" id="hJoin">🔑 Unirme con código</button></div>
-  <p class="mute" style="margin:0">Sesión: ${esc(user?.email||'')}</p>
-  <div class="g2"><button class="btn" id="hLeave" style="color:var(--acc2)">Salir de este frigo</button><button class="btn" id="hOut">Cerrar sesión</button></div>`);
-  $('.hl').onclick=e=>{const b=e.target.closest('[data-h]');if(!b)return;closeModal();enterHogar(hogares.find(h=>h.id===b.dataset.h))};
-  $('#hInv').onclick=()=>invitar(false);
-  $('#hNew').onclick=()=>{openModal(`<h3>Crear otro frigo</h3><label>Nombre<input id="nn" maxlength="60" placeholder="Ej: Casa del pueblo"></label><button class="btn p" id="nnOk">Crear</button>`);$('#nnOk').onclick=async()=>{try{await crear($('#nn').value)}catch(err){toast(err.message)}}};
-  $('#hJoin').onclick=()=>{openModal(`<h3>Unirme a un frigo</h3><label>Código<input id="jc" maxlength="8" style="text-transform:uppercase;letter-spacing:.1em"></label><button class="btn p" id="jcOk">Unirme</button>`);$('#jcOk').onclick=async()=>{try{await unirse($('#jc').value);closeModal()}catch(err){toast(/No existe/.test(err.message)?'No existe ningún frigo con ese código':err.message)}}};
-  $('#hLeave').onclick=()=>{openModal(`<h3>¿Salir de «${esc(hogar.nombre)}»?</h3><p style="margin:0">Dejarás de ver este frigo. Los demás lo seguirán usando. Para volver necesitarás el código.</p><div class="g2"><button class="btn" id="lNo">Cancelar</button><button class="btn p" id="lYes">Salir</button></div>`);
-    $('#lNo').onclick=closeModal;$('#lYes').onclick=async()=>{await q(sb.from('frigo_miembros').delete().eq('hogar_id',hogar.id).eq('user_id',user.id));closeModal();if(channel)sb.removeChannel(channel);channel=null;afterLogin()}};
-  $('#hOut').onclick=()=>{closeModal();sb.auth.signOut()}});
+  $('#cpy').onclick=()=>copyInvite(hogar)}
+$('#hogarBtn').addEventListener('click',()=>go('frigos'));
+let miembros=[];
+async function renderFrigos(){$('#fUser').textContent='Sesión: '+(user?.email||'');
+  const el=$('#flist2');
+  if(!hogares.length){el.innerHTML='<div class="empty card">Aún no tienes ningún frigo. Crea uno o únete con un ID.</div>';return}
+  const {data}=await sb.from('frigo_miembros').select('hogar_id,nombre');miembros=data||[];
+  el.innerHTML=hogares.map(h=>{const on=hogar&&h.id===hogar.id;const ms=miembros.filter(m=>m.hogar_id===h.id).map(m=>m.nombre||'alguien');
+    return `<div class="card fc${on?' on':''}"><h3>🏠 ${esc(h.nombre)} ${on?'<span class="act">Usando ahora</span>':''}</h3>
+    <div class="idrow"><span class="mute">ID:</span><span class="idbox">${esc(h.codigo)}</span><button class="btn" data-copy="${esc(h.id)}">📋 Copiar invitación</button></div>
+    <p class="mute" style="margin:0 0 10px">👥 ${ms.length} ${ms.length===1?'persona':'personas'}: ${esc(ms.join(', '))}</p>
+    <div class="row">${on?'':`<button class="btn p" data-use="${esc(h.id)}">Usar este frigo</button>`}<button class="btn" data-leave="${esc(h.id)}" style="color:var(--acc2)">Salir</button></div></div>`}).join('')}
+async function copyInvite(h){const t=`¡Únete a mi frigo «${h.nombre}» en Mi Frigo! Entra en ${location.origin+location.pathname} , crea tu cuenta, ve a «Frigos» y escribe este ID: ${h.codigo}`;
+  try{await navigator.clipboard.writeText(t);toast('Invitación copiada, pégala en WhatsApp')}catch(e){toast('El ID es: '+h.codigo)}}
+$('#flist2').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy)copyInvite(hogares.find(h=>h.id===b.dataset.copy));
+  if(b.dataset.use){enterHogar(hogares.find(h=>h.id===b.dataset.use));go('frigo');toast('Ahora usas «'+hogar.nombre+'»')}
+  if(b.dataset.leave){const h=hogares.find(x=>x.id===b.dataset.leave);
+    openModal(`<h3>¿Salir de «${esc(h.nombre)}»?</h3><p style="margin:0">Dejarás de ver este frigo. Los demás lo seguirán usando. Para volver necesitarás su ID: <b>${esc(h.codigo)}</b></p><div class="g2"><button class="btn" id="lNo">Cancelar</button><button class="btn p" id="lYes">Salir</button></div>`);
+    $('#lNo').onclick=closeModal;$('#lYes').onclick=async()=>{await q(sb.from('frigo_miembros').delete().eq('hogar_id',h.id).eq('user_id',user.id));closeModal();
+      hogares=await loadHogares();if(hogar&&hogar.id===h.id){if(channel)sb.removeChannel(channel);channel=null;hogar=null}
+      if(!hogares.length){show('setup');return}if(!hogar)enterHogar(hogares[0]);renderFrigos();toast('Has salido del frigo')}}});
+$('#fNew').addEventListener('submit',async e=>{e.preventDefault();try{await crear($('#fNewName').value);$('#fNewName').value=''}catch(err){toast(err.message)}});
+$('#fJoin').addEventListener('submit',async e=>{e.preventDefault();const c=$('#fJoinId').value.trim();if(!c)return;try{await unirse(c);$('#fJoinId').value='';go('frigo')}catch(err){toast(/No existe/.test(err.message)?'No existe ningún frigo con ese ID':err.message)}});
+$('#fOut').onclick=()=>sb.auth.signOut();
 
 /* ---------- IA ---------- */
 const blobB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=rej;r.readAsDataURL(b)});
@@ -279,11 +289,11 @@ $('#toFridge').addEventListener('click',async()=>{const b=$('#toFridge');if(b.di
 
 /* ---------- navegación ---------- */
 $('#nav').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;go(b.dataset.v)});
-function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$('#nav').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);scrollTo(0,0);if(v==='frigo')fitStage()}
-addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['frigo','recetas','plan','compra'].includes(v))go(v)});
+function go(v){document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+v));$('#nav').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.v===v));if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);scrollTo(0,0);if(v==='frigo')fitStage();if(v==='frigos'&&user)renderFrigos()}
+addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(['frigo','recetas','plan','compra','frigos'].includes(v))go(v)});
 function renderData(){renderFrigo();renderPlan();renderShop()}
 renderRecs();
-{const v=location.hash.slice(1);if(['recetas','plan','compra'].includes(v))go(v)}
+{const v=location.hash.slice(1);if(['recetas','plan','compra','frigos'].includes(v))go(v)}
 
 /* ---------- arranque ---------- */
 $('#sync').textContent='Cargando…';
