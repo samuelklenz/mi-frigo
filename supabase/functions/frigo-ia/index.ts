@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
   try {
     const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
     const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
-    if (p.role !== "authenticated" || !p.sub) return json({ error: "sesion" }, 401);
+    if (p.role !== "authenticated" || !p.sub || p.is_anonymous) return json({ error: "sesion" }, 401);
   } catch { return json({ error: "sesion" }, 401); }
 
   const gKey = Deno.env.get("GEMINI_API_KEY");
