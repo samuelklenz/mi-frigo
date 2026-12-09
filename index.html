@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mi Frigo</title>
+<meta name="description" content="Tu frigo virtual en 3D: escanea tu frigo o el ticket, recetas fáciles normales y sanas, menú semanal y lista de la compra compartida.">
+<meta name="theme-color" content="#e8553d">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧊</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cercana y práctica, como una app de cocina de casa
+   IDEA: la puerta del frigo, con la comida a la vista en sus baldas
+   PICTURE: frigorífico 3D abierto que se gira con el dedo, con cada alimento en su balda
+   COLOUR and TYPE: blanco frío de frigo, tinta azul pizarra, rojo tomate de acento, verde hierba para "sano"; Fredoka + Nunito
+   LAYOUT: app móvil con pestañas abajo; el frigo arriba, controles y listas debajo */
+:root{color-scheme:light dark;--bg:light-dark(#eef4f7,#0f1a20);--card:light-dark(#ffffff,#172630);--ink:light-dark(#13262f,#e8f1f5);--mute:light-dark(#5b707b,#93a9b4);--line:light-dark(#d6e2e8,#27404d);--acc:#e8553d;--acc2:light-dark(#c8432c,#ff7a62);--sano:light-dark(#2f7d4b,#6cc98e);--sanobg:light-dark(#e3f3e8,#173326);--shadow:0 8px 24px light-dark(rgba(19,38,47,.10),rgba(0,0,0,.4))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.1;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{border:0;border-radius:14px;min-height:44px;padding:10px 16px;background:var(--card);box-shadow:inset 0 0 0 1.5px var(--line);font-weight:700;cursor:pointer}
+.btn.p{background:var(--acc);color:#fff;box-shadow:none}.btn.s{background:var(--sano);color:#fff;box-shadow:none}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+input,select,textarea{background:var(--card);border:1.5px solid var(--line);border-radius:12px;min-height:44px;padding:8px 12px;font-size:16px}
+.wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,14px)}
+.card{background:var(--card);border-radius:20px;padding:16px;box-shadow:var(--shadow)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.mute{color:var(--mute);font-size:14px}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{padding:18px 0 6px}header .wrap{display:flex;justify-content:space-between;align-items:center;gap:10px}
+header h1{font-size:32px}header h1 b{color:var(--acc)}
+.view{display:none}.view.on{display:block}
+.title{font-size:26px;margin:14px 0 10px}
+</style>
+<style>
+.hb{display:flex;align-items:center;gap:6px;max-width:60%}
+.hb .btn{min-height:40px;padding:6px 12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gate{min-height:70vh;display:grid;place-items:center;padding:20px 0}
+.gate .card{width:min(440px,100%);display:grid;gap:12px;padding:24px}
+.gate h2{font-size:28px}.gate label{font-weight:700;font-size:14px;display:grid;gap:4px}
+.msg{font-size:15px;padding:10px 12px;border-radius:12px;background:var(--bg)}
+.msg.err{color:var(--acc2)}
+.or{text-align:center;color:var(--mute);font-weight:700}
+.code{font:600 34px/1 Fredoka;letter-spacing:.12em;text-align:center;padding:14px;border-radius:16px;background:var(--bg);user-select:all}
+.hl{display:grid;gap:6px}
+.hl button{text-align:left}
+.hl button.on{box-shadow:inset 0 0 0 2.5px var(--acc)}
+</style>
+<header><div class="wrap"><h1>Mi <b>Frigo</b></h1><div class="hb"><span class="mute" id="sync"></span><button class="btn hide" id="hogarBtn">🏠 Frigo ▾</button></div></div></header>
+
+<!-- ============ ENTRAR ============ -->
+<section id="auth" class="wrap gate hide"><div class="card">
+  <h2>Bienvenido a Mi Frigo</h2>
+  <p class="mute" style="margin:0">Tu frigo virtual, tus recetas y tu lista de la compra, compartidos con tu casa.</p>
+  <div class="seg" id="aseg"><button data-a="in" class="on">Entrar</button><button data-a="up">Crear cuenta</button></div>
+  <form id="aform" style="display:grid;gap:12px">
+    <label id="aNameL" class="hide">Tu nombre<input id="aName" autocomplete="given-name" placeholder="Ej: Samuel"></label>
+    <label>Email<input id="aEmail" type="email" autocomplete="email" required></label>
+    <label>Contraseña<input id="aPass" type="password" autocomplete="current-password" minlength="6" required></label>
+    <button class="btn p" id="aGo">Entrar</button>
+  </form>
+  <button class="btn" id="aForgot" style="box-shadow:none;color:var(--mute)">¿Has olvidado la contraseña?</button>
+  <div id="aMsg" class="msg hide"></div>
+</div></section>
+
+<!-- ============ ELEGIR FRIGO ============ -->
+<section id="setup" class="wrap gate hide"><div class="card">
+  <h2>Elige tu frigo</h2>
+  <p class="mute" style="margin:0">Crea un frigo para tu casa o únete al de otra persona con su código.</p>
+  <form id="newForm" style="display:grid;gap:8px"><label>Nombre del frigo<input id="newName" placeholder="Ej: Casa, Piso de estudiantes…" maxlength="60"></label><button class="btn p">➕ Crear frigo</button></form>
+  <div class="or">o</div>
+  <form id="joinForm" style="display:grid;gap:8px"><label>Código de invitación<input id="joinCode" placeholder="Ej: K7M2QP" maxlength="8" autocapitalize="characters" style="text-transform:uppercase;letter-spacing:.1em"></label><button class="btn">🔑 Unirme</button></form>
+  <div id="sMsg" class="msg err hide"></div>
+  <button class="btn" id="sOut" style="box-shadow:none;color:var(--mute)">Cerrar sesión</button>
+</div></section>
+<div id="app" class="hide">
+
+<!-- ============ FRIGO ============ -->
+<style>
+.stage{position:relative;height:500px;perspective:1300px;touch-action:pan-y;cursor:grab;user-select:none;overflow:hidden;border-radius:24px;background:radial-gradient(ellipse at 50% 30%,light-dark(#ffffff,#1d313d),transparent 70%)}
+.zoom{position:absolute;left:50%;top:30px;width:280px;height:420px;margin-left:-110px;transform:scale(var(--s,1));transform-origin:50% 0;transform-style:preserve-3d}
+.fr{position:absolute;inset:0;transform-style:preserve-3d;transform:rotateX(-7deg) rotateY(var(--ry));transition:transform .15s}
+.face{position:absolute;left:0;top:0;background:linear-gradient(180deg,light-dark(#f4fbff,#2a4250),light-dark(#d9e9f1,#1d3240));border:2px solid light-dark(#c4d6df,#36515f)}
+.outer{background:linear-gradient(90deg,light-dark(#dfe7eb,#3a4a52),light-dark(#f7fafb,#56666e))}
+.shelf{position:absolute;left:0;width:280px;height:200px;background:light-dark(rgba(170,215,235,.45),rgba(120,180,210,.28));border:2px solid light-dark(rgba(120,170,195,.8),rgba(150,200,225,.5))}
+.lamp{position:absolute;left:90px;top:6px;width:100px;height:8px;border-radius:8px;background:#fff8d8;box-shadow:0 0 30px 12px rgba(255,246,200,.75);transform:translateZ(-60px)}
+.drawer{position:absolute;left:4px;top:318px;width:272px;height:98px;border-radius:0 0 14px 14px;background:light-dark(rgba(200,230,242,.55),rgba(90,140,165,.35));border:2px solid light-dark(rgba(120,170,195,.9),rgba(150,200,225,.6));transform:translateZ(92px)}
+.drawer::after{content:"";position:absolute;left:100px;top:10px;width:72px;height:8px;border-radius:6px;background:light-dark(#9fc0cf,#6f97aa)}
+.it{position:absolute;left:0;top:0;width:40px;height:40px;display:grid;place-items:center;font-size:31px;line-height:1;cursor:pointer;transform-style:flat;filter:drop-shadow(0 3px 2px rgba(0,0,0,.25))}
+.it i{position:absolute;right:-4px;bottom:-2px;font:700 11px/1 Nunito;font-style:normal;background:var(--acc);color:#fff;border-radius:9px;padding:2px 5px}
+.more{font:700 13px Nunito;background:var(--ink);color:var(--bg);border-radius:10px;width:auto;padding:0 6px;height:22px;filter:none}
+.door{position:absolute;left:0;top:0;width:280px;height:420px;transform-origin:0 50%;transform-style:preserve-3d;transform:translateZ(100px) rotateY(var(--door,-118deg));transition:transform .7s cubic-bezier(.3,1.2,.5,1);cursor:pointer}
+.door>div{position:absolute;inset:0;border-radius:6px 16px 16px 6px;backface-visibility:hidden}
+.dout{background:linear-gradient(100deg,light-dark(#fbfdfe,#5d6f78),light-dark(#e2eaee,#43535b));border:2px solid light-dark(#c3d0d6,#6f838d);display:grid;place-items:center}
+.dout::before{content:"";position:absolute;right:20px;top:120px;width:12px;height:140px;border-radius:8px;background:light-dark(#b9c7ce,#8fa3ad)}
+.dout span{font:600 24px Fredoka;color:light-dark(#8aa0aa,#c5d5dc)}
+.din{transform:rotateY(180deg);background:linear-gradient(180deg,light-dark(#f2f8fb,#2b4351),light-dark(#dde9ef,#22394a));border:2px solid light-dark(#c4d6df,#36515f);padding:26px 18px;display:flex;flex-direction:column;justify-content:space-around}
+.bin{height:96px;border-bottom:12px solid light-dark(rgba(140,190,210,.7),rgba(120,175,200,.5));border-radius:0 0 8px 8px;display:flex;align-items:flex-end;flex-wrap:wrap-reverse;gap:2px;align-content:flex-start;padding:0 4px;overflow:hidden}
+.bin .it{position:relative;transform:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;justify-content:center;margin:10px 0 4px;font-size:13px;color:var(--mute)}
+.tools{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.tools .btn{min-height:56px;font-size:17px}
+.cat{margin:16px 0 6px;font:600 18px Fredoka}
+.item{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:14px;background:var(--card);margin-bottom:6px;box-shadow:inset 0 0 0 1px var(--line)}
+.item .em{font-size:26px;width:34px;text-align:center}
+.item .nm{flex:1;font-weight:700;overflow-wrap:anywhere}
+.qb{width:38px;min-height:38px;border-radius:12px;border:0;background:var(--bg);font-weight:700;font-size:18px;cursor:pointer}
+.qty{min-width:46px;text-align:center;font-weight:700;white-space:nowrap}
+.x{border:0;background:none;color:var(--mute);font-size:20px;width:38px;min-height:38px;cursor:pointer}
+.empty{text-align:center;padding:24px;color:var(--mute)}
+@media(max-width:600px){.stage{height:430px}}
+</style>
+<section class="view on" id="v-frigo"><div class="wrap">
+  <div class="stage" id="stage"><div class="zoom" id="zoom"></div></div>
+  <div class="legend"><span>Arriba: lácteos</span><span>Medio: carne y pescado</span><span>Abajo: otros</span><span>Cajón: fruta y verdura</span><span>Puerta: bebidas y salsas</span></div>
+  <p class="mute" style="text-align:center;margin:0">Arrastra para girar el frigo · toca la puerta para abrir o cerrar · toca un alimento para editarlo</p>
+  <div class="tools">
+    <label class="btn p" style="display:grid;place-items:center;cursor:pointer">📷 Escanear foto<input type="file" accept="image/*" capture="environment" id="scanIn" class="hide"></label>
+    <button class="btn" id="addBtn">✍️ Añadir a mano</button>
+  </div>
+  <div id="flist"></div>
+</div></section>
+
+<!-- ============ RECETAS ============ -->
+<style>
+.seg{display:grid;grid-template-columns:1fr 1fr;background:var(--card);border-radius:16px;padding:4px;box-shadow:inset 0 0 0 1.5px var(--line);margin-bottom:12px}
+.seg button{border:0;background:none;min-height:44px;border-radius:12px;font-weight:700;cursor:pointer}
+.seg button.on{background:var(--acc);color:#fff}.seg button.on.g{background:var(--sano)}
+.ask{display:grid;gap:8px}
+.ask textarea{min-height:64px;resize:vertical}
+.rec{margin-top:14px}
+.rec h3{font-size:22px;margin-bottom:4px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
+.tag{font-size:13px;font-weight:700;padding:3px 10px;border-radius:20px;background:var(--bg);white-space:nowrap}
+.tag.g{background:var(--sanobg);color:var(--sano)}
+.ing{list-style:none;padding:0;margin:0 0 10px;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px 12px}
+.ing li.no{color:var(--acc2)}
+.rec ol{padding-left:22px;margin:0 0 12px}.rec ol li{margin-bottom:4px}
+.why{background:var(--sanobg);color:var(--sano);padding:8px 12px;border-radius:12px;font-size:15px;margin-bottom:10px}
+.planpick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:8px}
+@keyframes sp{to{transform:rotate(360deg)}}
+</style>
+<section class="view" id="v-recetas"><div class="wrap">
+  <h2 class="title">Recetas con lo que tienes</h2>
+  <div class="seg" id="rseg"><button data-m="normal" class="on">🍝 Normal</button><button data-m="sano" class="g">🥗 Sano</button></div>
+  <div class="card ask">
+    <label for="rq" style="font-weight:700">¿Qué te apetece comer?</label>
+    <textarea id="rq" placeholder="Ej: algo con pollo para cenar, rápido…"></textarea>
+    <label class="row mute"><input type="checkbox" id="ronly" style="min-height:auto;width:20px;height:20px"> Usar solo lo que hay en el frigo</label>
+    <button class="btn p" id="rgo">Buscar recetas fáciles</button>
+  </div>
+  <div id="rout"></div>
+</div></section>
+
+<!-- ============ PLAN ============ -->
+<style>
+.wk{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.wk b{font:600 18px Fredoka;text-align:center}
+.days{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.day h3{font-size:18px;margin-bottom:8px}.day.today{box-shadow:0 0 0 3px var(--acc),var(--shadow)}
+.meal{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:6px;margin-bottom:6px}
+.meal span{font-size:14px;font-weight:700;color:var(--mute)}
+.meal input{min-height:40px;padding:6px 10px}
+</style>
+<section class="view" id="v-plan"><div class="wrap">
+  <h2 class="title">Menú de la semana</h2>
+  <div class="wk"><button class="btn" id="wprev" aria-label="Semana anterior">‹</button><b id="wlabel"></b><button class="btn" id="wnext" aria-label="Semana siguiente">›</button></div>
+  <div class="row" style="margin-bottom:12px"><button class="btn p" id="wai" style="flex:1">✨ Proponer menú (normal)</button><button class="btn s" id="waiS" style="flex:1">✨ Proponer menú sano</button></div>
+  <div class="days" id="days"></div>
+</div></section>
+
+<!-- ============ COMPRA ============ -->
+<style>
+.addrow{display:grid;grid-template-columns:1fr 84px auto;gap:8px;margin-bottom:12px}
+.chk{width:30px;height:30px;border-radius:10px;border:2px solid var(--line);background:var(--card);cursor:pointer;font-size:18px;display:grid;place-items:center}
+.bigcta{width:100%;min-height:56px;font-size:18px;margin-top:10px}
+.item select{min-height:38px;padding:4px 8px;font-size:15px;max-width:140px}
+</style>
+<section class="view" id="v-compra"><div class="wrap">
+  <h2 class="title">Lista de la compra</h2>
+  <div class="seg" id="cseg"><button data-c="lista" class="on">🛒 Por comprar</button><button data-c="hecha">✅ Compra hecha</button></div>
+  <div id="c-lista">
+    <form class="addrow" id="sform"><input id="sname" placeholder="Producto…" required><input id="sqty" placeholder="Cant." inputmode="decimal"><button class="btn p">Añadir</button></form>
+    <p class="mute" style="margin-top:0">Marca lo que vayas cogiendo: pasa a «Compra hecha».</p>
+    <div id="slist"></div>
+  </div>
+  <div id="c-hecha" class="hide">
+    <div class="tools" style="margin:0 0 10px">
+      <label class="btn p" style="display:grid;place-items:center;cursor:pointer">📷 Foto a la compra<input type="file" accept="image/*" capture="environment" id="scanBuy" class="hide"></label>
+      <label class="btn p" style="display:grid;place-items:center;cursor:pointer">🧾 Foto del ticket<input type="file" accept="image/*" capture="environment" id="scanTicket" class="hide"></label>
+    </div>
+    <p class="mute" style="margin-top:0">Haz una foto a los productos o al ticket del súper y la app los detecta. También puedes escribirlos:</p>
+    <form class="addrow" id="bform"><input id="bname" placeholder="¿Qué has comprado?" required><input id="bqty" placeholder="Cant." inputmode="decimal"><button class="btn p">Añadir</button></form>
+    <div id="blist"></div>
+    <button class="btn s bigcta" id="toFridge">🧊 Meter todo en el frigo</button>
+  </div>
+</div></section>
+
+<!-- ============ NAV + MODAL ============ -->
+<style>
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);box-shadow:0 -4px 20px rgba(0,0,0,.12);display:grid;grid-template-columns:repeat(4,1fr);padding:6px 6px calc(6px + env(safe-area-inset-bottom));z-index:5}
+nav button{border:0;background:none;min-height:56px;border-radius:14px;font-weight:700;font-size:13px;cursor:pointer;display:grid;place-items:center;gap:0;color:var(--mute)}
+nav button span{font-size:24px;line-height:1}
+nav button.on{color:var(--acc);background:var(--bg)}
+.modal{position:fixed;inset:0;background:rgba(10,20,26,.55);display:grid;place-items:end center;z-index:9;padding:10px}
+.sheet{background:var(--card);border-radius:24px;padding:20px;width:min(520px,100%);max-height:88vh;overflow:auto;display:grid;gap:10px;margin-bottom:env(safe-area-inset-bottom)}
+.sheet h3{font-size:22px}
+.sheet label{font-weight:700;font-size:14px;display:grid;gap:4px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.preview{width:100%;max-height:220px;object-fit:cover;border-radius:16px}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:14px;font-weight:700;z-index:10;max-width:90vw;text-align:center}
+</style>
+</div>
+<nav id="nav" class="hide">
+  <button data-v="frigo" class="on"><span>🧊</span>Frigo</button>
+  <button data-v="recetas"><span>🍳</span>Recetas</button>
+  <button data-v="plan"><span>📅</span>Plan</button>
+  <button data-v="compra"><span>🛒</span>Compra</button>
+</nav>
+<div id="modal" class="modal hide"><div class="sheet" id="sheet"></div></div>
+<div id="toast" class="toast hide"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+</body>
+</html>
