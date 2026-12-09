@@ -14,6 +14,13 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ error: "metodo" }, 405);
 
+  // Solo usuarios con sesión iniciada (no basta la clave pública de la app)
+  try {
+    const token = (req.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+    const p = JSON.parse(atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (p.role !== "authenticated" || !p.sub) return json({ error: "sesion" }, 401);
+  } catch { return json({ error: "sesion" }, 401); }
+
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) return json({ error: "sin_clave" });
 

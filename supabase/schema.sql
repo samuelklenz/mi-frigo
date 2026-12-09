@@ -116,3 +116,8 @@ grant execute on function public.frigo_unirse(text, text) to authenticated;
 
 -- Sincronización en directo
 alter publication supabase_realtime add table public.frigo_productos, public.frigo_compra, public.frigo_plan;
+
+-- Permisos de las tablas para usuarios con sesión (la seguridad fina la hacen las políticas RLS)
+grant select, update on public.frigo_hogares to authenticated;
+grant select, delete on public.frigo_miembros to authenticated;
+grant select, insert, update, delete on public.frigo_productos, public.frigo_compra, public.frigo_plan to authenticated;
