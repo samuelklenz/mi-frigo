@@ -31,9 +31,9 @@ async function load(){if(!hogar)return;const h=hogar.id;
     sb.from('frigo_compra').select('*').eq('hogar_id',h).order('created_at'),
     sb.from('frigo_plan').select('*').eq('hogar_id',h)]);
   if(p.error||c.error||pl.error){$('#sync').textContent='Sin conexión';return}
-  S.fridge=p.data.map(r=>({id:r.id,name:r.nombre,qty:+r.cantidad,unit:r.unidad,cat:r.cat,emoji:r.emoji}));
+  S.fridge=p.data.map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',qty:+r.cantidad,unit:r.unidad,cat:r.cat,emoji:r.emoji}));
   S.shop=c.data.filter(r=>r.estado==='pendiente').map(r=>({id:r.id,name:r.nombre,qty:r.cantidad}));
-  S.bought=c.data.filter(r=>r.estado==='comprado').map(r=>({id:r.id,name:r.nombre,qty:num(r.cantidad)||1,cat:r.cat,emoji:r.emoji}));
+  S.bought=c.data.filter(r=>r.estado==='comprado').map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',qty:num(r.cantidad)||1,cat:r.cat,emoji:r.emoji}));
   S.plan={};for(const r of pl.data){(S.plan[r.fecha]=S.plan[r.fecha]||{})[r.comida]=r.texto}
   $('#sync').textContent='';renderData()}
 const refresh=()=>{clearTimeout(loadT);loadT=setTimeout(load,250)};
@@ -116,17 +116,20 @@ function aiErr(e){const c=e&&e.code;toast(c==='sin_clave'?'La IA todavía no est
 
 /* ---------- operaciones de datos ---------- */
 async function addToFridge(it){const n=String(it.name||'').trim();if(!n)return;
-  const ex=S.fridge.find(f=>f.name.toLowerCase()===n.toLowerCase());
+  const br=String(it.brand||'').trim().slice(0,60);
+  const ex=S.fridge.find(f=>f.name.toLowerCase()===n.toLowerCase()&&(f.brand||'').toLowerCase()===br.toLowerCase());
   if(ex){ex.qty=+(ex.qty||0)+(+it.qty||1);await q(sb.from('frigo_productos').update({cantidad:ex.qty}).eq('id',ex.id))}
-  else{const g=guess(n);const row={hogar_id:hogar.id,nombre:n.slice(0,80),cantidad:+it.qty||1,unidad:it.unit||'ud',cat:CATS[it.cat]?it.cat:g.cat,emoji:it.emoji||g.emoji};
-    const d=await q(sb.from('frigo_productos').insert(row).select().single());S.fridge.push({id:d.id,name:d.nombre,qty:+d.cantidad,unit:d.unidad,cat:d.cat,emoji:d.emoji})}}
-const updProd=(f)=>q(sb.from('frigo_productos').update({nombre:f.name,cantidad:f.qty,unidad:f.unit,cat:f.cat,emoji:f.emoji}).eq('id',f.id));
+  else{const g=guess(n);const row={hogar_id:hogar.id,nombre:n.slice(0,80),cantidad:+it.qty||1,unidad:it.unit||'ud',cat:CATS[it.cat]?it.cat:g.cat,emoji:it.emoji||g.emoji,marca:br};
+    const d=await q(sb.from('frigo_productos').insert(row).select().single());S.fridge.push({id:d.id,name:d.nombre,brand:d.marca||'',qty:+d.cantidad,unit:d.unidad,cat:d.cat,emoji:d.emoji})}}
+const updProd=(f)=>q(sb.from('frigo_productos').update({nombre:f.name,marca:(f.brand||'').slice(0,60),cantidad:f.qty,unidad:f.unit,cat:f.cat,emoji:f.emoji}).eq('id',f.id));
 const delProd=id=>q(sb.from('frigo_productos').delete().eq('id',id));
 
 /* ---------- FRIGO 3D ---------- */
+const label=f=>f.name+(f.brand?' · '+f.brand:'');
+const brandTag=b=>b?` <small class="marca">${esc(b)}</small>`:'';
 let ry=-22,doorOpen=true;
 const ZONES=[{cats:['lac'],y:132},{cats:['car'],y:222},{cats:['otr'],y:310},{cats:['fru','ver'],y:412}];
-function itemHTML(f,x,y,z){return `<div class="it" data-id="${esc(f.id)}" title="${esc(f.name)}" style="transform:translate3d(${x}px,${y-40}px,${z}px) rotateY(calc(var(--ry) * -1))">${esc(f.emoji)}${f.qty>1?`<i>${esc(+f.qty)}</i>`:''}</div>`}
+function itemHTML(f,x,y,z){return `<div class="it" data-id="${esc(f.id)}" title="${esc(label(f))}" style="transform:translate3d(${x}px,${y-40}px,${z}px) rotateY(calc(var(--ry) * -1))">${esc(f.emoji)}${f.qty>1?`<i>${esc(+f.qty)}</i>`:''}</div>`}
 function renderFridge(){
   let h=`<div class="fr" style="--ry:${ry}deg">
   <div class="face" style="width:280px;height:420px;transform:translateZ(-100px)"></div>
@@ -143,7 +146,7 @@ function renderFridge(){
   h+=`<div class="drawer"></div>`;
   const dItems=S.fridge.filter(f=>f.cat==='beb'||f.cat==='sal');const bins=[[],[],[]];
   dItems.forEach((f,i)=>bins[Math.min(2,Math.floor(i/6))].push(f));
-  h+=`<div class="door" id="door" style="--door:${doorOpen?'-118deg':'0deg'}"><div class="dout"><span>${esc(hogar?hogar.nombre:'Mi frigo')} · ${S.fridge.length}</span></div><div class="din">${bins.map(b=>`<div class="bin">${b.map(f=>`<div class="it" data-id="${esc(f.id)}">${esc(f.emoji)}${f.qty>1?`<i>${esc(+f.qty)}</i>`:''}</div>`).join('')}</div>`).join('')}</div></div></div>`;
+  h+=`<div class="door" id="door" style="--door:${doorOpen?'-118deg':'0deg'}"><div class="dout"><span>${esc(hogar?hogar.nombre:'Mi frigo')} · ${S.fridge.length}</span></div><div class="din">${bins.map(b=>`<div class="bin">${b.map(f=>`<div class="it" data-id="${esc(f.id)}" title="${esc(label(f))}">${esc(f.emoji)}${f.qty>1?`<i>${esc(+f.qty)}</i>`:''}</div>`).join('')}</div>`).join('')}</div></div></div>`;
   $('#zoom').innerHTML=h;
 }
 function fitStage(){const w=$('#stage').clientWidth;if(!w)return;const s=Math.min(1,w/430);const z=$('#zoom');z.style.setProperty('--s',s);z.style.marginLeft=(-110*s)+'px'}
@@ -159,7 +162,7 @@ const fitRO=new ResizeObserver(fitStage);fitRO.observe($('#stage'));
 }
 function renderList(){const el=$('#flist');if(!S.fridge.length){el.innerHTML='<div class="empty card">Tu frigo está vacío. Haz una foto o añade productos a mano.</div>';return}
   el.innerHTML=Object.entries(CATS).map(([k,v])=>{const its=S.fridge.filter(f=>f.cat===k);if(!its.length)return'';
-    return `<div class="cat">${esc(v[0])}</div>`+its.map(f=>`<div class="item"><span class="em">${esc(f.emoji)}</span><span class="nm" data-edit="${esc(f.id)}" style="cursor:pointer">${esc(f.name)}</span><button class="qb" data-dec="${esc(f.id)}" aria-label="Quitar uno">−</button><span class="qty">${esc(+f.qty)} ${esc(f.unit==='ud'?'':f.unit)}</span><button class="qb" data-inc="${esc(f.id)}" aria-label="Añadir uno">+</button><button class="x" data-del="${esc(f.id)}" aria-label="Borrar">✕</button></div>`).join('')}).join('')}
+    return `<div class="cat">${esc(v[0])}</div>`+its.map(f=>`<div class="item"><span class="em">${esc(f.emoji)}</span><span class="nm" data-edit="${esc(f.id)}" style="cursor:pointer">${esc(f.name)}${brandTag(f.brand)}</span><button class="qb" data-dec="${esc(f.id)}" aria-label="Quitar uno">−</button><span class="qty">${esc(+f.qty)} ${esc(f.unit==='ud'?'':f.unit)}</span><button class="qb" data-inc="${esc(f.id)}" aria-label="Añadir uno">+</button><button class="x" data-del="${esc(f.id)}" aria-label="Borrar">✕</button></div>`).join('')}).join('')}
 $('#flist').addEventListener('click',async e=>{const b=e.target.closest('[data-inc],[data-dec],[data-del],[data-edit]');if(!b)return;
   const id=b.dataset.inc||b.dataset.dec||b.dataset.del||b.dataset.edit;const f=S.fridge.find(x=>x.id===id);if(!f)return;
   if(b.dataset.edit){editItem(id);return}
@@ -169,18 +172,19 @@ $('#flist').addEventListener('click',async e=>{const b=e.target.closest('[data-i
 function renderFrigo(){renderFridge();renderList()}
 
 function itemForm(f){return `<label>Nombre<input id="mName" value="${esc(f.name||'')}" placeholder="Ej: yogur natural"></label>
+  <label>Marca <span class="mute" style="font-weight:400">(opcional)</span><input id="mBrand" value="${esc(f.brand||'')}" maxlength="60" placeholder="Ej: Danone, Hacendado, Pascual…"></label>
   <div class="g2"><label>Cantidad<input id="mQty" inputmode="decimal" value="${esc(f.qty||1)}"></label>
   <label>Unidad<select id="mUnit">${['ud','g','kg','ml','L','paquete'].map(u=>`<option${u===(f.unit||'ud')?' selected':''}>${u}</option>`).join('')}</select></label></div>
   <div class="g2"><label>Dónde va<select id="mCat">${catOpts(f.cat||'otr')}</select></label><label>Icono<input id="mEmo" value="${esc(f.emoji||'🍱')}" maxlength="4"></label></div>`}
 $('#addBtn').addEventListener('click',()=>{openModal(`<h3>Añadir al frigo</h3>${itemForm({})}<div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">Añadir</button></div>`);
   const n=$('#mName');n.focus();n.addEventListener('input',()=>{const g=guess(n.value);$('#mCat').value=g.cat;$('#mEmo').value=g.emoji});
   $('#mCancel').onclick=closeModal;$('#mOk').onclick=async()=>{if(!n.value.trim()){n.focus();return}
-    const it={name:n.value,qty:num($('#mQty').value)||1,unit:$('#mUnit').value,cat:$('#mCat').value,emoji:$('#mEmo').value.trim()||'🍱'};closeModal();
+    const it={name:n.value,brand:$('#mBrand').value,qty:num($('#mQty').value)||1,unit:$('#mUnit').value,cat:$('#mCat').value,emoji:$('#mEmo').value.trim()||'🍱'};closeModal();
     await addToFridge(it);renderFrigo();toast('Añadido al frigo')}});
 function editItem(id){const f=S.fridge.find(x=>x.id===id);if(!f)return;
-  openModal(`<h3>${esc(f.emoji)} ${esc(f.name)}</h3>${itemForm(f)}<div class="g2"><button class="btn" id="mDel" style="color:var(--acc2)">Se ha acabado</button><button class="btn p" id="mOk">Guardar</button></div>`);
+  openModal(`<h3>${esc(f.emoji)} ${esc(label(f))}</h3>${itemForm(f)}<div class="g2"><button class="btn" id="mDel" style="color:var(--acc2)">Se ha acabado</button><button class="btn p" id="mOk">Guardar</button></div>`);
   $('#mDel').onclick=async()=>{S.fridge=S.fridge.filter(x=>x.id!==id);closeModal();renderFrigo();toast('Quitado del frigo');await delProd(id)};
-  $('#mOk').onclick=async()=>{f.name=$('#mName').value.trim()||f.name;f.qty=num($('#mQty').value)||1;f.unit=$('#mUnit').value;f.cat=$('#mCat').value;f.emoji=$('#mEmo').value.trim()||f.emoji;closeModal();renderFrigo();await updProd(f)}}
+  $('#mOk').onclick=async()=>{f.name=$('#mName').value.trim()||f.name;f.brand=$('#mBrand').value.trim().slice(0,60);f.qty=num($('#mQty').value)||1;f.unit=$('#mUnit').value;f.cat=$('#mCat').value;f.emoji=$('#mEmo').value.trim()||f.emoji;closeModal();renderFrigo();await updProd(f)}}
 
 /* ---------- ESCÁNER (frigo, compra y ticket) ---------- */
 async function shrink(file,max=1280){const bmp=await createImageBitmap(file);const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
@@ -193,15 +197,15 @@ async function scanPhoto(file,target){if(!file)return;const ticket=target==='tic
   try{const blob=await shrink(file,ticket?2000:1280);
     const what=ticket?`Es la foto de un TICKET de compra de supermercado español. Lee cada línea del ticket. Las líneas suelen estar abreviadas (ej: "LECHE SEMI DESN 1L", "PECH POLLO", "YOG NAT"): tradúcelas a un nombre normal y corto (ej: "leche semidesnatada", "pechuga de pollo", "yogur natural"). La cantidad es el número de unidades de esa línea (si pone "2 x" o hay un número delante, úsalo; si es a peso, pon 1). Ignora lo que NO es comida ni bebida (bolsas, droguería, limpieza, higiene), los precios, el total, el IVA y los descuentos. Lista`:`Eres un asistente que identifica alimentos en una foto ${buy?'de la compra del supermercado (productos sobre una mesa, en bolsas o en el carro)':'de un frigorífico o despensa'}. Lista`;
     const text=await ai(`${what} todos los alimentos y bebidas que se vean claramente. Responde SOLO con JSON, sin texto extra, con este formato:
-{"productos":[{"nombre":"leche","cantidad":2,"categoria":"lac","emoji":"🥛"}]}
-Reglas: nombres en español, cortos y en minúscula; cantidad = unidades (número); categoria es una de: lac (lácteos y huevos), car (carne y pescado), fru (frutas), ver (verduras), beb (bebidas), sal (salsas y condimentos), otr (otros); emoji de comida que mejor lo represente. Si no se ve ningún alimento devuelve {"productos":[]}.`,blob);
+{"productos":[{"nombre":"leche semidesnatada","marca":"Pascual","cantidad":2,"categoria":"lac","emoji":"🥛"}]}
+Reglas: nombres en español, cortos y en minúscula, SIN la marca; marca = la marca comercial si se lee en el envase o en el ticket (ej: Danone, Hacendado, Coca-Cola), escrita como en el envase; si no se ve con seguridad, marca vacía "" (no la inventes); cantidad = unidades (número); categoria es una de: lac (lácteos y huevos), car (carne y pescado), fru (frutas), ver (verduras), beb (bebidas), sal (salsas y condimentos), otr (otros); emoji de comida que mejor lo represente. Si no se ve ningún alimento devuelve {"productos":[]}.`,blob);
     const list=(parseJSON(text).productos||[]).filter(p=>p&&p.nombre);
     if(!list.length){openModal(`<h3>No he visto alimentos</h3><img class="preview" src="${url}" alt=""><p>Prueba con una foto con más luz y más cerca, o añádelos a mano.</p><button class="btn p" id="mOk">Vale</button>`);$('#mOk').onclick=closeModal;return}
-    openModal(`<h3>He encontrado ${list.length} productos</h3><p class="mute" style="margin:0">Quita los que no quieras y corrige la cantidad.</p><div>${list.map((p,i)=>`<div class="item"><input type="checkbox" checked data-i="${i}" style="width:22px;height:22px;min-height:auto"><span class="em">${esc(p.emoji||guess(p.nombre).emoji)}</span><span class="nm">${esc(p.nombre)}</span><input data-q="${i}" value="${esc(+p.cantidad||1)}" inputmode="decimal" style="width:64px;min-height:38px"></div>`).join('')}</div><div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">${buy?'Añadir a compra hecha':'Añadir al frigo'}</button></div>`);
+    openModal(`<h3>He encontrado ${list.length} productos</h3><p class="mute" style="margin:0">Quita los que no quieras y corrige la cantidad.</p><div>${list.map((p,i)=>`<div class="item"><input type="checkbox" checked data-i="${i}" style="width:22px;height:22px;min-height:auto"><span class="em">${esc(p.emoji||guess(p.nombre).emoji)}</span><span class="nm" style="display:grid;gap:4px">${esc(p.nombre)}<input data-b="${i}" value="${esc(p.marca||'')}" placeholder="Marca" maxlength="60" style="min-height:34px;padding:4px 8px;font-size:15px"></span><input data-q="${i}" value="${esc(+p.cantidad||1)}" inputmode="decimal" style="width:64px;min-height:38px"></div>`).join('')}</div><div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">${buy?'Añadir a compra hecha':'Añadir al frigo'}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#mOk').onclick=async()=>{const sel=list.map((p,i)=>({p,ok:$(`[data-i="${i}"]`).checked,qty:num($(`[data-q="${i}"]`).value)||1})).filter(x=>x.ok);closeModal();
-      if(!buy){for(const x of sel)await addToFridge({name:x.p.nombre,qty:x.qty,cat:x.p.categoria,emoji:x.p.emoji});renderFrigo();toast(sel.length+' productos añadidos');return}
-      const rows=sel.map(x=>{const g=guess(x.p.nombre);return {hogar_id:hogar.id,nombre:String(x.p.nombre).slice(0,80),cantidad:String(x.qty),estado:'comprado',cat:CATS[x.p.categoria]?x.p.categoria:g.cat,emoji:x.p.emoji||g.emoji}});
+    $('#mOk').onclick=async()=>{const sel=list.map((p,i)=>({p,ok:$(`[data-i="${i}"]`).checked,qty:num($(`[data-q="${i}"]`).value)||1,brand:$(`[data-b="${i}"]`).value.trim().slice(0,60)})).filter(x=>x.ok);closeModal();
+      if(!buy){for(const x of sel)await addToFridge({name:x.p.nombre,brand:x.brand,qty:x.qty,cat:x.p.categoria,emoji:x.p.emoji});renderFrigo();toast(sel.length+' productos añadidos');return}
+      const rows=sel.map(x=>{const g=guess(x.p.nombre);return {hogar_id:hogar.id,nombre:String(x.p.nombre).slice(0,80),cantidad:String(x.qty),estado:'comprado',marca:x.brand,cat:CATS[x.p.categoria]?x.p.categoria:g.cat,emoji:x.p.emoji||g.emoji}});
       if(rows.length)await q(sb.from('frigo_compra').insert(rows));
       const names=sel.map(x=>String(x.p.nombre).toLowerCase());
       const tachar=S.shop.filter(s=>{const sn=s.name.toLowerCase();return names.some(nm=>sn.includes(nm)||nm.includes(sn))}).map(s=>s.id);
@@ -273,11 +277,11 @@ $('#bform').addEventListener('submit',async e=>{e.preventDefault();const n=$('#b
 function renderShop(){
   $('#cseg').querySelector('[data-c=lista]').textContent=`🛒 Por comprar (${S.shop.length})`;$('#cseg').querySelector('[data-c=hecha]').textContent=`✅ Compra hecha (${S.bought.length})`;
   $('#slist').innerHTML=S.shop.length?S.shop.map(s=>`<div class="item"><button class="chk" data-buy="${esc(s.id)}" aria-label="Comprado"></button><span class="em">${esc(guess(s.name).emoji)}</span><span class="nm">${esc(s.name)}</span><span class="mute">${esc(s.qty||'')}</span><button class="x" data-sdel="${esc(s.id)}" aria-label="Borrar">✕</button></div>`).join(''):'<div class="empty">No te falta nada por comprar 🎉</div>';
-  $('#blist').innerHTML=S.bought.length?S.bought.map(s=>`<div class="item"><span class="em">${esc(s.emoji)}</span><span class="nm">${esc(s.name)}</span><input data-bq="${esc(s.id)}" value="${esc(s.qty)}" inputmode="decimal" style="width:56px;min-height:38px;padding:4px 8px"><select data-bc="${esc(s.id)}">${catOpts(s.cat)}</select><button class="x" data-bdel="${esc(s.id)}" aria-label="Borrar">✕</button></div>`).join(''):'<div class="empty">Aquí aparece lo que vas comprando. Márcalo en «Por comprar», haz una foto o escríbelo aquí.</div>';
+  $('#blist').innerHTML=S.bought.length?S.bought.map(s=>`<div class="item"><span class="em">${esc(s.emoji)}</span><span class="nm">${esc(s.name)}${brandTag(s.brand)}</span><input data-bq="${esc(s.id)}" value="${esc(s.qty)}" inputmode="decimal" style="width:56px;min-height:38px;padding:4px 8px"><select data-bc="${esc(s.id)}">${catOpts(s.cat)}</select><button class="x" data-bdel="${esc(s.id)}" aria-label="Borrar">✕</button></div>`).join(''):'<div class="empty">Aquí aparece lo que vas comprando. Márcalo en «Por comprar», haz una foto o escríbelo aquí.</div>';
   $('#toFridge').classList.toggle('hide',!S.bought.length)}
 $('#slist').addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.buy){const s=S.shop.find(x=>x.id===b.dataset.buy);if(!s)return;const g=guess(s.name);
-    S.shop=S.shop.filter(x=>x!==s);S.bought.push({id:s.id,name:s.name,qty:num(s.qty)||1,cat:g.cat,emoji:g.emoji});renderShop();toast('Pasado a «Compra hecha»');
+    S.shop=S.shop.filter(x=>x!==s);S.bought.push({id:s.id,name:s.name,brand:'',qty:num(s.qty)||1,cat:g.cat,emoji:g.emoji});renderShop();toast('Pasado a «Compra hecha»');
     await q(sb.from('frigo_compra').update({estado:'comprado',cantidad:String(num(s.qty)||1),cat:g.cat,emoji:g.emoji}).eq('id',s.id))}
   if(b.dataset.sdel){const id=b.dataset.sdel;S.shop=S.shop.filter(x=>x.id!==id);renderShop();await q(sb.from('frigo_compra').delete().eq('id',id))}});
 $('#blist').addEventListener('click',async e=>{const b=e.target.closest('[data-bdel]');if(!b)return;const id=b.dataset.bdel;S.bought=S.bought.filter(x=>x.id!==id);renderShop();await q(sb.from('frigo_compra').delete().eq('id',id))});

@@ -121,3 +121,7 @@ alter publication supabase_realtime add table public.frigo_productos, public.fri
 grant select, update on public.frigo_hogares to authenticated;
 grant select, delete on public.frigo_miembros to authenticated;
 grant select, insert, update, delete on public.frigo_productos, public.frigo_compra, public.frigo_plan to authenticated;
+
+-- Marca del producto (opcional)
+alter table public.frigo_productos add column if not exists marca text not null default '' check (char_length(marca) <= 60);
+alter table public.frigo_compra add column if not exists marca text not null default '' check (char_length(marca) <= 60);
