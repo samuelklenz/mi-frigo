@@ -64,7 +64,7 @@ const myName=()=>user?.user_metadata?.nombre||(user?.email||'').split('@')[0];
 
 /* ---------- frigos (hogares) ---------- */
 async function loadHogares(){const {data,error}=await sb.from('frigo_hogares').select('*').order('created_at');if(error){toast('Sin conexión');return []}return data}
-async function afterLogin(){hogares=await loadHogares();if(!hogares.length){hogar=null;show('setup');return}
+async function afterLogin(){sb.rpc('app_registrar',{p_app:'mi-frigo'}).then(()=>{},()=>{});/* panel de usuarios */hogares=await loadHogares();if(!hogares.length){hogar=null;show('setup');return}
   let saved=null;try{saved=localStorage.getItem('frigoHogar')}catch(e){}
   enterHogar(hogares.find(h=>h.id===saved)||hogares[0])}
 function enterHogar(h){hogar=h;try{localStorage.setItem('frigoHogar',h.id)}catch(e){}
