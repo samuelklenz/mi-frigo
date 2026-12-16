@@ -125,3 +125,7 @@ grant select, insert, update, delete on public.frigo_productos, public.frigo_com
 -- Marca del producto (opcional)
 alter table public.frigo_productos add column if not exists marca text not null default '' check (char_length(marca) <= 60);
 alter table public.frigo_compra add column if not exists marca text not null default '' check (char_length(marca) <= 60);
+
+-- Web de la marca (para mostrar su logo)
+alter table public.frigo_productos add column if not exists marca_web text not null default '' check (char_length(marca_web) <= 100);
+alter table public.frigo_compra add column if not exists marca_web text not null default '' check (char_length(marca_web) <= 100);
