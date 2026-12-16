@@ -129,3 +129,7 @@ alter table public.frigo_compra add column if not exists marca text not null def
 -- Web de la marca (para mostrar su logo)
 alter table public.frigo_productos add column if not exists marca_web text not null default '' check (char_length(marca_web) <= 100);
 alter table public.frigo_compra add column if not exists marca_web text not null default '' check (char_length(marca_web) <= 100);
+
+-- Foto del producto (de Open Food Facts; '-' = buscada y sin foto)
+alter table public.frigo_productos add column if not exists foto text not null default '' check (char_length(foto) <= 300);
+alter table public.frigo_compra add column if not exists foto text not null default '' check (char_length(foto) <= 300);

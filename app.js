@@ -31,11 +31,11 @@ async function load(){if(!hogar)return;const h=hogar.id;
     sb.from('frigo_compra').select('*').eq('hogar_id',h).order('created_at'),
     sb.from('frigo_plan').select('*').eq('hogar_id',h)]);
   if(p.error||c.error||pl.error){$('#sync').textContent='Sin conexión';return}
-  S.fridge=p.data.map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',web:r.marca_web||'',qty:+r.cantidad,unit:r.unidad,cat:r.cat,emoji:r.emoji}));
+  S.fridge=p.data.map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',foto:r.foto||'',qty:+r.cantidad,unit:r.unidad,cat:r.cat,emoji:r.emoji}));
   S.shop=c.data.filter(r=>r.estado==='pendiente').map(r=>({id:r.id,name:r.nombre,qty:r.cantidad}));
-  S.bought=c.data.filter(r=>r.estado==='comprado').map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',web:r.marca_web||'',qty:num(r.cantidad)||1,cat:r.cat,emoji:r.emoji}));
+  S.bought=c.data.filter(r=>r.estado==='comprado').map(r=>({id:r.id,name:r.nombre,brand:r.marca||'',foto:r.foto||'',qty:num(r.cantidad)||1,cat:r.cat,emoji:r.emoji}));
   S.plan={};for(const r of pl.data){(S.plan[r.fecha]=S.plan[r.fecha]||{})[r.comida]=r.texto}
-  $('#sync').textContent='';renderData()}
+  $('#sync').textContent='';renderData();rellenarFotos()}
 const refresh=()=>{clearTimeout(loadT);loadT=setTimeout(load,250)};
 function subscribe(){if(channel)sb.removeChannel(channel);const h=hogar.id;channel=sb.channel('frigo-'+h);
   for(const t of ['frigo_productos','frigo_compra','frigo_plan']){
@@ -119,33 +119,34 @@ async function addToFridge(it){const n=String(it.name||'').trim();if(!n)return;
   const br=String(it.brand||'').trim().slice(0,60);
   const ex=S.fridge.find(f=>f.name.toLowerCase()===n.toLowerCase()&&(f.brand||'').toLowerCase()===br.toLowerCase());
   if(ex){ex.qty=+(ex.qty||0)+(+it.qty||1);await q(sb.from('frigo_productos').update({cantidad:ex.qty}).eq('id',ex.id))}
-  else{const g=guess(n);const row={hogar_id:hogar.id,nombre:n.slice(0,80),cantidad:+it.qty||1,unidad:it.unit||'ud',cat:CATS[it.cat]?it.cat:g.cat,emoji:it.emoji||g.emoji,marca:br,marca_web:cleanWeb(it.web)};
-    const d=await q(sb.from('frigo_productos').insert(row).select().single());S.fridge.push({id:d.id,name:d.nombre,brand:d.marca||'',web:d.marca_web||'',qty:+d.cantidad,unit:d.unidad,cat:d.cat,emoji:d.emoji})}}
-const updProd=(f)=>q(sb.from('frigo_productos').update({nombre:f.name,marca:(f.brand||'').slice(0,60),marca_web:cleanWeb(f.web),cantidad:f.qty,unidad:f.unit,cat:f.cat,emoji:f.emoji}).eq('id',f.id));
+  else{const g=guess(n);const row={hogar_id:hogar.id,nombre:n.slice(0,80),cantidad:+it.qty||1,unidad:it.unit||'ud',cat:CATS[it.cat]?it.cat:g.cat,emoji:it.emoji||g.emoji,marca:br,foto:okFoto(it.foto)};
+    const d=await q(sb.from('frigo_productos').insert(row).select().single());S.fridge.push({id:d.id,name:d.nombre,brand:d.marca||'',foto:d.foto||'',qty:+d.cantidad,unit:d.unidad,cat:d.cat,emoji:d.emoji})}}
+const updProd=(f)=>q(sb.from('frigo_productos').update({nombre:f.name,marca:(f.brand||'').slice(0,60),foto:okFoto(f.foto),cantidad:f.qty,unidad:f.unit,cat:f.cat,emoji:f.emoji}).eq('id',f.id));
 const delProd=id=>q(sb.from('frigo_productos').delete().eq('id',id));
 
 /* ---------- FRIGO 3D ---------- */
-const x_web=p=>cleanWeb(p&&p.web);
 const label=f=>f.name+(f.brand?' · '+f.brand:'');
-/* ---------- logos de marcas ---------- */
-const BRAND_WEB={hacendado:'mercadona.es','bosque verde':'mercadona.es',deliplus:'mercadona.es',mercadona:'mercadona.es',carrefour:'carrefour.es',dia:'dia.es',lidl:'lidl.es',milbona:'lidl.es',eroski:'eroski.es',alcampo:'alcampo.es',auchan:'alcampo.es',consum:'consum.es',aldi:'aldi.es','el corte ingles':'elcorteingles.es',pascual:'calidadpascual.com','leche pascual':'calidadpascual.com','central lechera asturiana':'centrallecheraasturiana.es',kaiku:'kaiku.es',danone:'danone.com',activia:'danone.com',actimel:'danone.com',nestle:'nestle.es','la lechera':'nestle.es',nesquik:'nestle.es','coca-cola':'coca-cola.com','coca cola':'coca-cola.com',cocacola:'coca-cola.com',pepsi:'pepsi.com',mahou:'mahou.es','estrella damm':'estrelladamm.com',cruzcampo:'cruzcampo.es',heineken:'heineken.com',elpozo:'elpozo.com','el pozo':'elpozo.com',campofrio:'campofrio.es',heinz:'heinz.com',barilla:'barilla.com',kelloggs:'kelloggs.es',pescanova:'pescanova.es','red bull':'redbull.com',redbull:'redbull.com',monster:'monsterenergy.com',oreo:'oreo.com',kinder:'kinder.com',nutella:'nutella.com',valor:'valor.es','don simon':'donsimon.com',bezoya:'bezoya.es','font vella':'fontvella.es',lanjaron:'lanjaron.com','solan de cabras':'solandecabras.es',chovi:'chovi.com',calvo:'grupocalvo.com',ybarra:'ybarra.es','garcia baquero':'garciabaquero.com','casa tarradellas':'casatarradellas.es',tarradellas:'casatarradellas.es',navidul:'navidul.es',gallo:'pastasgallo.es','cola cao':'colacao.es',colacao:'colacao.es',nocilla:'nocilla.es'};
+/* ---------- fotos de productos (Open Food Facts) ---------- */
 const norm=t=>String(t||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’'´`]/g,'').trim();
-function cleanWeb(w){return String(w||'').toLowerCase().trim().replace(/^https?:\/\//,'').replace(/^www\./,'').split(/[\/?#\s]/)[0].slice(0,100)}
-let logoCache={};try{logoCache=JSON.parse(localStorage.getItem('frigoLogos')||'{}')}catch(e){}
-function logoDomains(brand,web){const b=norm(brand);if(!b)return [];
-  if(b in logoCache)return logoCache[b]?[logoCache[b]]:[];
-  const slug=b.replace(/[^a-z0-9]/g,'');const out=[cleanWeb(web),BRAND_WEB[b],BRAND_WEB[b.replace(/-/g,' ')],slug&&slug+'.com',slug&&slug+'.es'].filter(Boolean);
-  return [...new Set(out)]}
-const favURL=d=>'https://www.google.com/s2/favicons?domain='+encodeURIComponent(d)+'&sz=128';
-function icon(f){const ds=logoDomains(f.brand,f.web);const em=esc(f.emoji||'🍱');if(!ds.length)return em;
-  return `<img class="logo" src="${favURL(ds[0])}" data-d="${esc(ds[0])}" data-try="${esc(ds.slice(1).join('|'))}" data-brand="${esc(norm(f.brand))}" data-emoji="${em}" alt="${esc(f.brand)}" title="${esc(f.brand)}" draggable="false">`}
-function saveLogo(brand,d){logoCache[brand]=d;try{localStorage.setItem('frigoLogos',JSON.stringify(logoCache))}catch(e){}}
-function logoNext(img){const rest=(img.dataset.try||'').split('|').filter(Boolean);
-  if(rest.length){img.dataset.d=rest[0];img.dataset.try=rest.slice(1).join('|');img.src=favURL(rest[0]);return}
-  saveLogo(img.dataset.brand,'');img.replaceWith(document.createTextNode(img.dataset.emoji||'🍱'))}
-document.addEventListener('load',e=>{const t=e.target;if(!(t instanceof HTMLImageElement)||!t.classList.contains('logo'))return;
-  if(t.naturalWidth<=16)logoNext(t);else if(!(t.dataset.brand in logoCache))saveLogo(t.dataset.brand,t.dataset.d)},true);
-document.addEventListener('error',e=>{const t=e.target;if(t instanceof HTMLImageElement&&t.classList.contains('logo'))logoNext(t)},true);
+const okFoto=u=>{u=String(u||'');return u==='-'||/^https:\/\/images\.openfoodfacts\.org\/[\w\/.\-]+$/.test(u)?u.slice(0,300):''};
+const fotosCache=new Map();
+async function buscarFotos(nombre,marca){const key=norm(nombre)+'|'+norm(marca);if(fotosCache.has(key))return fotosCache.get(key);
+  const pedir=async q=>{try{const r=await fetch('https://search.openfoodfacts.org/search?q='+encodeURIComponent(q)+'&fields=brands,image_front_small_url&page_size=40&langs=es');return r.ok?(await r.json()).hits||[]:[]}catch(e){return []}};
+  const nm=norm(marca);const deMarca=h=>nm&&(h.brands||[]).some(b=>norm(String(b).replace(/^[a-z]{2}:/,'')).includes(nm));
+  let hits=[];if(marca)hits=await pedir(nombre+' '+marca+' countries:"en:spain"');
+  if(hits.filter(h=>h.image_front_small_url).length<3)hits=hits.concat(await pedir(nombre+' countries:"en:spain"'));
+  hits=hits.filter(h=>okFoto(h.image_front_small_url)&&h.image_front_small_url!=='-');
+  const urls=[...new Set([...hits.filter(deMarca),...hits].map(h=>h.image_front_small_url))].slice(0,12);
+  fotosCache.set(key,urls);return urls}
+// Busca la foto de los productos que aún no la tienen (de uno en uno) y la guarda para toda la casa
+let fotoCola=Promise.resolve();const fotoPedida=new Set();
+function rellenarFotos(){for(const [tabla,lista] of [['frigo_productos',S.fridge],['frigo_compra',S.bought]])for(const f of lista){
+  if(f.foto||fotoPedida.has(f.id))continue;fotoPedida.add(f.id);
+  fotoCola=fotoCola.then(async()=>{const urls=await buscarFotos(f.name,f.brand);f.foto=urls[0]||'-';
+    await sb.from(tabla).update({foto:f.foto}).eq('id',f.id);if(urls[0]){renderFrigo();renderShop()}})}}
+function icon(f){const em=esc(f.emoji||'🍱');const u=okFoto(f.foto);if(!u||u==='-')return em;
+  return `<img class="foto" src="${esc(u)}" data-emoji="${em}" alt="${esc(f.name)}" loading="lazy" draggable="false">`}
+document.addEventListener('error',e=>{const t=e.target;if(t instanceof HTMLImageElement&&t.classList.contains('foto'))t.replaceWith(document.createTextNode(t.dataset.emoji||'🍱'))},true);
 const brandTag=b=>b?` <small class="marca">${esc(b)}</small>`:'';
 let ry=-22,doorOpen=true;
 const ZONES=[{cats:['lac'],y:132},{cats:['car'],y:222},{cats:['otr'],y:310},{cats:['fru','ver'],y:412}];
@@ -189,7 +190,7 @@ $('#flist').addEventListener('click',async e=>{const b=e.target.closest('[data-i
   if(b.dataset.inc){f.qty=+f.qty+1;renderFrigo();await updProd(f)}
   if(b.dataset.dec){f.qty=+f.qty-1;if(f.qty<=0){S.fridge=S.fridge.filter(x=>x.id!==id);renderFrigo();await delProd(id)}else{renderFrigo();await updProd(f)}}
   if(b.dataset.del){S.fridge=S.fridge.filter(x=>x.id!==id);renderFrigo();await delProd(id)}});
-function renderFrigo(){renderFridge();renderList()}
+function renderFrigo(){renderFridge();renderList();rellenarFotos()}
 
 /* ---------- marcas desde Open Food Facts (base de datos pública de alimentos) ---------- */
 const marcasCache=new Map();let marcasCtl=null;
@@ -213,24 +214,34 @@ function setupBrand(){const sel=$('#mBrandSel'),inp=$('#mBrand'),st=$('#mbSt'),n
     catch(e){if(e.name!=='AbortError')st.textContent='· sin conexión con la base de marcas'}};
   sel.addEventListener('change',()=>{if(sel.value==='__otra'){inp.classList.remove('hide');inp.value='';inp.focus()}else{inp.classList.add('hide');inp.value=sel.value}});
   name.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(buscar,600)});
-  buscar()}
+  buscar();
+  // foto del producto: se busca sola al cambiar nombre o marca, y el botón pasa a la siguiente
+  const fv=$('#mFotoV'),fi=$('#mFoto'),fs=$('#mFotoSt'),em=()=>$('#mEmo').value.trim()||'🍱';let idx=-1,ft=null;
+  const ponerFoto=async(sig)=>{const n=name.value.trim();if(n.length<3){fs.textContent='';return}fs.textContent='buscando foto…';
+    const urls=await buscarFotos(n,inp.value.trim());if(name.value.trim()!==n)return;
+    if(!urls.length){fi.value='-';fv.textContent=em();fs.textContent='sin foto, se verá el emoji';return}
+    idx=sig?(idx+1)%urls.length:0;fi.value=urls[idx];fv.innerHTML=icon({foto:urls[idx],emoji:em(),name:n});fs.textContent=urls.length>1?`foto ${idx+1} de ${urls.length}`:''};
+  $('#mFotoBtn').onclick=()=>ponerFoto(true);
+  const auto=()=>{clearTimeout(ft);ft=setTimeout(()=>ponerFoto(false),700)};
+  name.addEventListener('input',auto);sel.addEventListener('change',auto);inp.addEventListener('input',auto);
+  if(!fi.value)auto()}
 function itemForm(f){return `<label>Nombre<input id="mName" value="${esc(f.name||'')}" placeholder="Ej: yogur natural"></label>
   <label>Marca <span class="mute" style="font-weight:400" id="mbSt">(opcional)</span>
     <select id="mBrandSel"><option value="">— Sin marca —</option>${f.brand?`<option selected>${esc(f.brand)}</option>`:''}<option value="__otra">✏️ Otra marca (escribirla)</option></select>
     <input id="mBrand" class="hide" value="${esc(f.brand||'')}" maxlength="60" placeholder="Escribe la marca"></label>
-  <label>Web de la marca <span class="mute" style="font-weight:400">(opcional, para su logo)</span><input id="mWeb" value="${esc(f.web||'')}" maxlength="100" placeholder="Ej: danone.es" inputmode="url" autocapitalize="off"></label>
+  <div class="fotorow"><span class="fotobig" id="mFotoV">${icon(f)}</span><input type="hidden" id="mFoto" value="${esc(f.foto||'')}"><button type="button" class="btn" id="mFotoBtn">🔄 Buscar otra foto</button><span class="mute" id="mFotoSt"></span></div>
   <div class="g2"><label>Cantidad<input id="mQty" inputmode="decimal" value="${esc(f.qty||1)}"></label>
   <label>Unidad<select id="mUnit">${['ud','g','kg','ml','L','paquete'].map(u=>`<option${u===(f.unit||'ud')?' selected':''}>${u}</option>`).join('')}</select></label></div>
   <div class="g2"><label>Dónde va<select id="mCat">${catOpts(f.cat||'otr')}</select></label><label>Icono<input id="mEmo" value="${esc(f.emoji||'🍱')}" maxlength="4"></label></div>`}
 $('#addBtn').addEventListener('click',()=>{openModal(`<h3>Añadir al frigo</h3>${itemForm({})}<div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">Añadir</button></div>`);
   const n=$('#mName');n.focus();setupBrand();n.addEventListener('input',()=>{const g=guess(n.value);$('#mCat').value=g.cat;$('#mEmo').value=g.emoji});
   $('#mCancel').onclick=closeModal;$('#mOk').onclick=async()=>{if(!n.value.trim()){n.focus();return}
-    const it={name:n.value,brand:$('#mBrand').value,web:$('#mWeb').value,qty:num($('#mQty').value)||1,unit:$('#mUnit').value,cat:$('#mCat').value,emoji:$('#mEmo').value.trim()||'🍱'};closeModal();
+    const it={name:n.value,brand:$('#mBrand').value,foto:$('#mFoto').value,qty:num($('#mQty').value)||1,unit:$('#mUnit').value,cat:$('#mCat').value,emoji:$('#mEmo').value.trim()||'🍱'};closeModal();
     await addToFridge(it);renderFrigo();toast('Añadido al frigo')}});
 function editItem(id){const f=S.fridge.find(x=>x.id===id);if(!f)return;
   openModal(`<h3><span class="em">${icon(f)}</span> ${esc(label(f))}</h3>${itemForm(f)}<div class="g2"><button class="btn" id="mDel" style="color:var(--acc2)">Se ha acabado</button><button class="btn p" id="mOk">Guardar</button></div>`);setupBrand();
   $('#mDel').onclick=async()=>{S.fridge=S.fridge.filter(x=>x.id!==id);closeModal();renderFrigo();toast('Quitado del frigo');await delProd(id)};
-  $('#mOk').onclick=async()=>{f.name=$('#mName').value.trim()||f.name;f.brand=$('#mBrand').value.trim().slice(0,60);f.web=cleanWeb($('#mWeb').value);if(f.web)delete logoCache[norm(f.brand)];f.qty=num($('#mQty').value)||1;f.unit=$('#mUnit').value;f.cat=$('#mCat').value;f.emoji=$('#mEmo').value.trim()||f.emoji;closeModal();renderFrigo();await updProd(f)}}
+  $('#mOk').onclick=async()=>{f.name=$('#mName').value.trim()||f.name;f.brand=$('#mBrand').value.trim().slice(0,60);f.foto=$('#mFoto').value;f.qty=num($('#mQty').value)||1;f.unit=$('#mUnit').value;f.cat=$('#mCat').value;f.emoji=$('#mEmo').value.trim()||f.emoji;closeModal();renderFrigo();await updProd(f)}}
 
 /* ---------- ESCÁNER (frigo, compra y ticket) ---------- */
 async function shrink(file,max=1280){const bmp=await createImageBitmap(file);const k=Math.min(1,max/Math.max(bmp.width,bmp.height));const c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/jpeg',.85))}
@@ -243,15 +254,15 @@ async function scanPhoto(file,target){if(!file)return;const ticket=target==='tic
   try{const blob=await shrink(file,ticket?2000:1280);
     const what=ticket?`Es la foto de un TICKET de compra de supermercado español. Lee cada línea del ticket. Las líneas suelen estar abreviadas (ej: "LECHE SEMI DESN 1L", "PECH POLLO", "YOG NAT"): tradúcelas a un nombre normal y corto (ej: "leche semidesnatada", "pechuga de pollo", "yogur natural"). La cantidad es el número de unidades de esa línea (si pone "2 x" o hay un número delante, úsalo; si es a peso, pon 1). Ignora lo que NO es comida ni bebida (bolsas, droguería, limpieza, higiene), los precios, el total, el IVA y los descuentos. Lista`:`Eres un asistente que identifica alimentos en una foto ${buy?'de la compra del supermercado (productos sobre una mesa, en bolsas o en el carro)':'de un frigorífico o despensa'}. Lista`;
     const text=await ai(`${what} todos los alimentos y bebidas que se vean claramente. Responde SOLO con JSON, sin texto extra, con este formato:
-{"productos":[{"nombre":"leche semidesnatada","marca":"Pascual","web":"calidadpascual.com","cantidad":2,"categoria":"lac","emoji":"🥛"}]}
-Reglas: nombres en español, cortos y en minúscula, SIN la marca; marca = la marca comercial si se lee en el envase o en el ticket (ej: Danone, Hacendado, Coca-Cola), escrita como en el envase; si no se ve con seguridad, marca vacía "" (no la inventes); web = dominio de la web oficial de esa marca en España si lo conoces con seguridad (sin https ni www), si no ""; cantidad = unidades (número); categoria es una de: lac (lácteos y huevos), car (carne y pescado), fru (frutas), ver (verduras), beb (bebidas), sal (salsas y condimentos), otr (otros); emoji de comida que mejor lo represente. Si no se ve ningún alimento devuelve {"productos":[]}.`,blob);
+{"productos":[{"nombre":"leche semidesnatada","marca":"Pascual","cantidad":2,"categoria":"lac","emoji":"🥛"}]}
+Reglas: nombres en español, cortos y en minúscula, SIN la marca; marca = la marca comercial si se lee en el envase o en el ticket (ej: Danone, Hacendado, Coca-Cola), escrita como en el envase; si no se ve con seguridad, marca vacía "" (no la inventes); cantidad = unidades (número); categoria es una de: lac (lácteos y huevos), car (carne y pescado), fru (frutas), ver (verduras), beb (bebidas), sal (salsas y condimentos), otr (otros); emoji de comida que mejor lo represente. Si no se ve ningún alimento devuelve {"productos":[]}.`,blob);
     const list=(parseJSON(text).productos||[]).filter(p=>p&&p.nombre);
     if(!list.length){openModal(`<h3>No he visto alimentos</h3><img class="preview" src="${url}" alt=""><p>Prueba con una foto con más luz y más cerca, o añádelos a mano.</p><button class="btn p" id="mOk">Vale</button>`);$('#mOk').onclick=closeModal;return}
     openModal(`<h3>He encontrado ${list.length} productos</h3><p class="mute" style="margin:0">Quita los que no quieras y corrige la cantidad.</p><div>${list.map((p,i)=>`<div class="item"><input type="checkbox" checked data-i="${i}" style="width:22px;height:22px;min-height:auto"><span class="em">${esc(p.emoji||guess(p.nombre).emoji)}</span><span class="nm" style="display:grid;gap:4px">${esc(p.nombre)}<input data-b="${i}" value="${esc(p.marca||'')}" placeholder="Marca" maxlength="60" style="min-height:34px;padding:4px 8px;font-size:15px"></span><input data-q="${i}" value="${esc(+p.cantidad||1)}" inputmode="decimal" style="width:64px;min-height:38px"></div>`).join('')}</div><div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">${buy?'Añadir a compra hecha':'Añadir al frigo'}</button></div>`);
     $('#mCancel').onclick=closeModal;
-    $('#mOk').onclick=async()=>{const sel=list.map((p,i)=>({p,ok:$(`[data-i="${i}"]`).checked,qty:num($(`[data-q="${i}"]`).value)||1,brand:$(`[data-b="${i}"]`).value.trim().slice(0,60),web:x_web(p)})).filter(x=>x.ok);closeModal();
-      if(!buy){for(const x of sel)await addToFridge({name:x.p.nombre,brand:x.brand,web:x.web,qty:x.qty,cat:x.p.categoria,emoji:x.p.emoji});renderFrigo();toast(sel.length+' productos añadidos');return}
-      const rows=sel.map(x=>{const g=guess(x.p.nombre);return {hogar_id:hogar.id,nombre:String(x.p.nombre).slice(0,80),cantidad:String(x.qty),estado:'comprado',marca:x.brand,marca_web:cleanWeb(x.web),cat:CATS[x.p.categoria]?x.p.categoria:g.cat,emoji:x.p.emoji||g.emoji}});
+    $('#mOk').onclick=async()=>{const sel=list.map((p,i)=>({p,ok:$(`[data-i="${i}"]`).checked,qty:num($(`[data-q="${i}"]`).value)||1,brand:$(`[data-b="${i}"]`).value.trim().slice(0,60)})).filter(x=>x.ok);closeModal();
+      if(!buy){for(const x of sel)await addToFridge({name:x.p.nombre,brand:x.brand,qty:x.qty,cat:x.p.categoria,emoji:x.p.emoji});renderFrigo();toast(sel.length+' productos añadidos');return}
+      const rows=sel.map(x=>{const g=guess(x.p.nombre);return {hogar_id:hogar.id,nombre:String(x.p.nombre).slice(0,80),cantidad:String(x.qty),estado:'comprado',marca:x.brand,cat:CATS[x.p.categoria]?x.p.categoria:g.cat,emoji:x.p.emoji||g.emoji}});
       if(rows.length)await q(sb.from('frigo_compra').insert(rows));
       const names=sel.map(x=>String(x.p.nombre).toLowerCase());
       const tachar=S.shop.filter(s=>{const sn=s.name.toLowerCase();return names.some(nm=>sn.includes(nm)||nm.includes(sn))}).map(s=>s.id);
