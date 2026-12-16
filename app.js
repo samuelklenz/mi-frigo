@@ -191,19 +191,44 @@ $('#flist').addEventListener('click',async e=>{const b=e.target.closest('[data-i
   if(b.dataset.del){S.fridge=S.fridge.filter(x=>x.id!==id);renderFrigo();await delProd(id)}});
 function renderFrigo(){renderFridge();renderList()}
 
+/* ---------- marcas desde Open Food Facts (base de datos pública de alimentos) ---------- */
+const marcasCache=new Map();let marcasCtl=null;
+const bonita=b=>{b=String(b).replace(/^[a-z]{2}:/,'').replace(/-/g,' ').replace(/\s+/g,' ').trim();return b===b.toLowerCase()?b.replace(/(^|\s)\S/g,c=>c.toUpperCase()):b};
+async function buscarMarcas(nombre){const key=norm(nombre);if(key.length<3)return [];if(marcasCache.has(key))return marcasCache.get(key);
+  if(marcasCtl)marcasCtl.abort();marcasCtl=new AbortController();const sig=marcasCtl.signal;
+  const pedir=async q=>{const r=await fetch('https://search.openfoodfacts.org/search?q='+encodeURIComponent(q)+'&fields=brands&page_size=100&langs=es&facets=brands',{signal:sig});return r.ok?r.json():{}};
+  const cuenta={};const sumar=(b,n)=>{b=bonita(b);if(!b||b.length>30||/^other$/i.test(b))return;const k=norm(b);const c=cuenta[k]=cuenta[k]||{n:0,v:{}};c.n+=n;c.v[b]=(c.v[b]||0)+n};
+  const juntar=d=>{for(const i of d?.facets?.brands?.items||[])sumar(i.name,i.count);for(const h of d?.hits||[])for(const b of h.brands||[])sumar(b,1)};
+  juntar(await pedir(nombre+' countries:"en:spain"'));
+  if(Object.keys(cuenta).length<4)juntar(await pedir(nombre));
+  const lista=Object.values(cuenta).sort((a,b)=>b.n-a.n).map(c=>Object.entries(c.v).sort((a,b)=>b[1]-a[1])[0][0]).slice(0,30);
+  marcasCache.set(key,lista);return lista}
+function setupBrand(){const sel=$('#mBrandSel'),inp=$('#mBrand'),st=$('#mbSt'),name=$('#mName');let t=null;
+  const pintar=lista=>{const cur=inp.value.trim();const opts=[...lista];if(cur&&!opts.some(o=>norm(o)===norm(cur)))opts.unshift(cur);
+    sel.innerHTML=`<option value="">— Sin marca —</option>${opts.map(o=>`<option${norm(o)===norm(cur)?' selected':''}>${esc(o)}</option>`).join('')}<option value="__otra">✏️ Otra marca (escribirla)</option>`;
+    if(!inp.classList.contains('hide'))sel.value='__otra'};
+  const buscar=async()=>{const n=name.value.trim();if(n.length<3){st.textContent='(opcional)';return}
+    st.textContent='· buscando marcas…';
+    try{const l=await buscarMarcas(n);if(name.value.trim()!==n)return;pintar(l);st.textContent=l.length?`· ${l.length} marcas encontradas`:'· no hay marcas, escríbela si quieres'}
+    catch(e){if(e.name!=='AbortError')st.textContent='· sin conexión con la base de marcas'}};
+  sel.addEventListener('change',()=>{if(sel.value==='__otra'){inp.classList.remove('hide');inp.value='';inp.focus()}else{inp.classList.add('hide');inp.value=sel.value}});
+  name.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(buscar,600)});
+  buscar()}
 function itemForm(f){return `<label>Nombre<input id="mName" value="${esc(f.name||'')}" placeholder="Ej: yogur natural"></label>
-  <label>Marca <span class="mute" style="font-weight:400">(opcional)</span><input id="mBrand" value="${esc(f.brand||'')}" maxlength="60" placeholder="Ej: Danone, Hacendado, Pascual…"></label>
+  <label>Marca <span class="mute" style="font-weight:400" id="mbSt">(opcional)</span>
+    <select id="mBrandSel"><option value="">— Sin marca —</option>${f.brand?`<option selected>${esc(f.brand)}</option>`:''}<option value="__otra">✏️ Otra marca (escribirla)</option></select>
+    <input id="mBrand" class="hide" value="${esc(f.brand||'')}" maxlength="60" placeholder="Escribe la marca"></label>
   <label>Web de la marca <span class="mute" style="font-weight:400">(opcional, para su logo)</span><input id="mWeb" value="${esc(f.web||'')}" maxlength="100" placeholder="Ej: danone.es" inputmode="url" autocapitalize="off"></label>
   <div class="g2"><label>Cantidad<input id="mQty" inputmode="decimal" value="${esc(f.qty||1)}"></label>
   <label>Unidad<select id="mUnit">${['ud','g','kg','ml','L','paquete'].map(u=>`<option${u===(f.unit||'ud')?' selected':''}>${u}</option>`).join('')}</select></label></div>
   <div class="g2"><label>Dónde va<select id="mCat">${catOpts(f.cat||'otr')}</select></label><label>Icono<input id="mEmo" value="${esc(f.emoji||'🍱')}" maxlength="4"></label></div>`}
 $('#addBtn').addEventListener('click',()=>{openModal(`<h3>Añadir al frigo</h3>${itemForm({})}<div class="g2"><button class="btn" id="mCancel">Cancelar</button><button class="btn p" id="mOk">Añadir</button></div>`);
-  const n=$('#mName');n.focus();n.addEventListener('input',()=>{const g=guess(n.value);$('#mCat').value=g.cat;$('#mEmo').value=g.emoji});
+  const n=$('#mName');n.focus();setupBrand();n.addEventListener('input',()=>{const g=guess(n.value);$('#mCat').value=g.cat;$('#mEmo').value=g.emoji});
   $('#mCancel').onclick=closeModal;$('#mOk').onclick=async()=>{if(!n.value.trim()){n.focus();return}
     const it={name:n.value,brand:$('#mBrand').value,web:$('#mWeb').value,qty:num($('#mQty').value)||1,unit:$('#mUnit').value,cat:$('#mCat').value,emoji:$('#mEmo').value.trim()||'🍱'};closeModal();
     await addToFridge(it);renderFrigo();toast('Añadido al frigo')}});
 function editItem(id){const f=S.fridge.find(x=>x.id===id);if(!f)return;
-  openModal(`<h3><span class="em">${icon(f)}</span> ${esc(label(f))}</h3>${itemForm(f)}<div class="g2"><button class="btn" id="mDel" style="color:var(--acc2)">Se ha acabado</button><button class="btn p" id="mOk">Guardar</button></div>`);
+  openModal(`<h3><span class="em">${icon(f)}</span> ${esc(label(f))}</h3>${itemForm(f)}<div class="g2"><button class="btn" id="mDel" style="color:var(--acc2)">Se ha acabado</button><button class="btn p" id="mOk">Guardar</button></div>`);setupBrand();
   $('#mDel').onclick=async()=>{S.fridge=S.fridge.filter(x=>x.id!==id);closeModal();renderFrigo();toast('Quitado del frigo');await delProd(id)};
   $('#mOk').onclick=async()=>{f.name=$('#mName').value.trim()||f.name;f.brand=$('#mBrand').value.trim().slice(0,60);f.web=cleanWeb($('#mWeb').value);if(f.web)delete logoCache[norm(f.brand)];f.qty=num($('#mQty').value)||1;f.unit=$('#mUnit').value;f.cat=$('#mCat').value;f.emoji=$('#mEmo').value.trim()||f.emoji;closeModal();renderFrigo();await updProd(f)}}
 
